@@ -222,7 +222,8 @@ class MainActivity : ComponentActivity() {
 
         @Suppress("MissingPermission")
         override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
-            if (status == BluetoothGatt.GATT_SUCCESS) gatt.discoverServices()
+            // The dev.19 protocol works with the default MTU too.
+            gatt.discoverServices()
         }
 
         @Suppress("MissingPermission")
