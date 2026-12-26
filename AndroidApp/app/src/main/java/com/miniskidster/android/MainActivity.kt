@@ -297,6 +297,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+
+        override fun onCharacteristicWrite(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
+            synchronized(bleWriteQueue) { bleWriteBusy = false }
+            if (status != BluetoothGatt.GATT_SUCCESS) setInfo("BLE write failed ($status).")
+            writeNextBleChunk()
+        }
     }
 
     private fun parseBleFrames() {
@@ -383,12 +389,6 @@ class MainActivity : ComponentActivity() {
                 setInfo("BLE command write could not be queued.")
             }
         }
-    }
-
-    override fun onCharacteristicWrite(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
-        synchronized(bleWriteQueue) { bleWriteBusy = false }
-        if (status != BluetoothGatt.GATT_SUCCESS) setInfo("BLE write failed ($status).")
-        writeNextBleChunk()
     }
 
     @Suppress("MissingPermission")
@@ -511,15 +511,30 @@ class MainActivity : ComponentActivity() {
         enqueueHttpCommand(stopCommand)
     }
 
+    private val pendingControlCommand = java.util.concurrent.atomic.AtomicReference<String?>(null)
+    private val controlWorkerRunning = java.util.concurrent.atomic.AtomicBoolean(false)
+
     private fun enqueueHttpCommand(payload: String) {
-        val ip = espIp.trim()
-        if (ip.isBlank()) return
+        if (espIp.trim().isBlank()) return
+        // Coalesce held-control updates so delayed requests cannot build up ahead of STOP.
+        pendingControlCommand.set(payload)
+        if (!controlWorkerRunning.compareAndSet(false, true)) return
         networkExecutor.execute {
-            val result = httpRequest("POST", "http://$ip/command", "<$payload>")
-            runOnUiThread {
-                communicationStatus = if (result.startsWith("ERROR")) "Error" else "Active"
-                if (result.startsWith("ERROR")) setInfo(result)
-                addLog("HTTP $payload -> $result")
+            try {
+                while (true) {
+                    val command = pendingControlCommand.getAndSet(null) ?: break
+                    val ip = espIp.trim()
+                    if (ip.isBlank()) continue
+                    val result = httpRequest("POST", "http://$ip/command", "<$command>")
+                    runOnUiThread {
+                        communicationStatus = if (result.startsWith("ERROR")) "Error" else "Active"
+                        if (result.startsWith("ERROR")) setInfo(result)
+                        addLog("HTTP $command -> $result")
+                    }
+                }
+            } finally {
+                controlWorkerRunning.set(false)
+                if (pendingControlCommand.get() != null) enqueueHttpCommand(pendingControlCommand.get()!!)
             }
         }
     }
@@ -550,7 +565,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
-        if (activeRepeatCommand != null) stopHeldCommand("STOP")
+        val active = activeRepeatCommand
+        if (active != null) {
+            val stop = when {
+                active.startsWith("ARM_MOVE:") -> "ARM_STOP"
+                active.startsWith("BUCKET_MOVE:") -> "BUCKET_STOP"
+                else -> "STOP"
+            }
+            stopHeldCommand(stop)
+        }
     }
 
     @Suppress("MissingPermission")
