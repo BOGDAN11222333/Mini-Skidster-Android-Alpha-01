@@ -396,8 +396,8 @@ class MainActivity : ComponentActivity() {
             setInfo("Scan Wi-Fi networks and select your network first.")
             return
         }
-        if (selectedSsid.contains(',') || wifiPassword.contains(',')) {
-            setInfo("The current firmware provisioning frame uses a comma separator. SSID/password containing commas are not supported.")
+        if (selectedSsid.contains(',')) {
+            setInfo("The current firmware provisioning frame uses a comma separator, so an SSID containing a comma is not supported.")
             return
         }
         // dev.19 handles SSID/password in the framed WIFI_CONNECT provisioning command.
