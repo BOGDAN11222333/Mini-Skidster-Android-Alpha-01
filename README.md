@@ -86,4 +86,6 @@ Do not infer functionality from screen names. Do not introduce unrequested featu
 - Repository created for Alpha 01.
 - Firmware snapshot is being established from the recorded dev.19 source commit.
 - MIT AIA upload is pending from the project owner.
-- Android application implementation has not started.
+- Initial native Android implementation is committed under `AndroidApp/`.
+- Implemented in the first alpha pass: BLE discovery/connection, BLE Wi-Fi provisioning, HTTP PING/STATUS, press-and-hold drive/arm/bucket controls, periodic command refresh, and basic diagnostics/log upload.
+- Owner build and hardware validation are pending. See `Documentation/Android-Alpha-01-functional-implementation.md` for the scope, limitations and test sequence.
