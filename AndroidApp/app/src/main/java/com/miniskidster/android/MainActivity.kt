@@ -52,8 +52,6 @@ class MainActivity : ComponentActivity() {
     private val networkExecutor = Executors.newSingleThreadExecutor()
     private var bluetoothGatt: BluetoothGatt? = null
     private var rxCharacteristic: BluetoothGattCharacteristic? = null
-    private var ssidCharacteristic: BluetoothGattCharacteristic? = null
-    private var passwordCharacteristic: BluetoothGattCharacteristic? = null
     private var txCharacteristic: BluetoothGattCharacteristic? = null
     private var scanCallback: ScanCallback? = null
     private var scanRunning = false
@@ -234,16 +232,12 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread { bleStatus = "MiniSkidster service not found"; setInfo("The discovered device does not expose the expected dev.19 BLE service.") }
                 return
             }
-            val info = service.getCharacteristic(BLE_INFO)
-            ssidCharacteristic = service.getCharacteristic(BLE_SSID)
-            passwordCharacteristic = service.getCharacteristic(BLE_PASSWORD)
             rxCharacteristic = service.getCharacteristic(BLE_RX)
             txCharacteristic = service.getCharacteristic(BLE_TX)
-            if (rxCharacteristic == null || txCharacteristic == null || ssidCharacteristic == null || passwordCharacteristic == null) {
+            if (rxCharacteristic == null || txCharacteristic == null) {
                 runOnUiThread { bleStatus = "BLE characteristics incomplete"; setInfo("One or more required dev.19 BLE characteristics are missing.") }
                 return
             }
-            if (info != null) gatt.readCharacteristic(info)
             gatt.setCharacteristicNotification(txCharacteristic, true)
             val descriptor = txCharacteristic?.getDescriptor(CCCD)
             if (descriptor != null) {
@@ -405,32 +399,8 @@ class MainActivity : ComponentActivity() {
             setInfo("The current firmware provisioning frame uses a comma separator. SSID/password containing commas are not supported.")
             return
         }
-        val ssidChar = ssidCharacteristic ?: return
-        val passwordChar = passwordCharacteristic ?: return
-        val gatt = bluetoothGatt ?: return
-        val ssidBytes = selectedSsid.toByteArray(Charsets.UTF_8)
-        val passwordBytes = wifiPassword.toByteArray(Charsets.UTF_8)
-        if (Build.VERSION.SDK_INT >= 33) {
-            gatt.writeCharacteristic(ssidChar, ssidBytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
-            mainHandler.postDelayed({
-                gatt.writeCharacteristic(passwordChar, passwordBytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
-                mainHandler.postDelayed({ sendBleCommand("<WIFI_CONNECT:$selectedSsid,$wifiPassword>") }, 250)
-            }, 250)
-        } else {
-            @Suppress("DEPRECATION")
-            ssidChar.value = ssidBytes
-            @Suppress("DEPRECATION")
-            ssidChar.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-            gatt.writeCharacteristic(ssidChar)
-            mainHandler.postDelayed({
-                @Suppress("DEPRECATION")
-                passwordChar.value = passwordBytes
-                @Suppress("DEPRECATION")
-                passwordChar.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
-                gatt.writeCharacteristic(passwordChar)
-                mainHandler.postDelayed({ sendBleCommand("<WIFI_CONNECT:$selectedSsid,$wifiPassword>") }, 250)
-            }, 250)
-        }
+        // dev.19 handles SSID/password in the framed WIFI_CONNECT provisioning command.
+        sendBleCommand("<WIFI_CONNECT:$selectedSsid,$wifiPassword>")
         wifiStatus = "Credentials sent"
         setInfo("Wi-Fi connection request sent to ESP32.")
     }
