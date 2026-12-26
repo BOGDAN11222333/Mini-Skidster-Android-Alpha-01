@@ -213,8 +213,8 @@ class MainActivity : ComponentActivity() {
             }
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 runOnUiThread { bleStatus = "Connected; discovering services..." }
-                gatt.requestMtu(100)
-                gatt.discoverServices()
+                // Continue service discovery even if the MTU request is rejected.
+                if (!gatt.requestMtu(100)) gatt.discoverServices()
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 gattReady = false
                 runOnUiThread { bleStatus = "Disconnected"; wifiStatus = "Not connected"; setInfo("BLE disconnected.") }
