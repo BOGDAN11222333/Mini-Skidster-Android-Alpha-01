@@ -20,6 +20,7 @@ import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -157,15 +158,24 @@ class MainActivity : ComponentActivity() {
         if (scanRunning) adapter.bluetoothLeScanner?.stopScan(scanCallback)
         devices = emptyList()
         selectedDevice = null
-        bleStatus = "Scanning for MiniSkidster..."
-        setInfo("BLE scan started.")
+        bleStatus = "Scanning for BLE devices..."
+        setInfo("BLE scan started. All nearby BLE advertisements will be listed.")
         val callback = object : ScanCallback() {
             override fun onScanResult(callbackType: Int, result: ScanResult) {
-                val name = result.device.name ?: result.scanRecord?.deviceName
-                if (name == "MiniSkidster" && devices.none { it.address == result.device.address }) {
-                    devices = devices + result.device
-                    selectedDevice = result.device
-                    setInfo("Found MiniSkidster.")
+                val device = result.device
+                val name = try {
+                    device.name ?: result.scanRecord?.deviceName
+                } catch (_: SecurityException) {
+                    result.scanRecord?.deviceName
+                }
+                if (devices.none { it.address == device.address }) {
+                    devices = devices + device
+                    if (name == "MiniSkidster" || selectedDevice == null) {
+                        selectedDevice = device
+                    }
+                    val targetNote = if (name == "MiniSkidster") " MiniSkidster identified." else ""
+                    bleStatus = "Scanning... ${devices.size} device(s) found"
+                    setInfo("Discovered ${name ?: "unnamed BLE device"} (${device.address}).$targetNote")
                 }
             }
             override fun onScanFailed(errorCode: Int) {
@@ -181,8 +191,8 @@ class MainActivity : ComponentActivity() {
             if (scanRunning) {
                 adapter.bluetoothLeScanner?.stopScan(callback)
                 scanRunning = false
-                bleStatus = if (devices.isEmpty()) "No MiniSkidster found" else "${devices.size} device(s) found"
-                setInfo(if (devices.isEmpty()) "No MiniSkidster was discovered. Check ESP32 advertising and scan again." else "BLE scan finished.")
+                bleStatus = if (devices.isEmpty()) "No BLE devices found" else "Scan complete: ${devices.size} device(s)"
+                setInfo(if (devices.isEmpty()) "No BLE devices were discovered. Check Bluetooth and scan again." else "BLE scan finished. Select a device; MiniSkidster is marked with a star.")
             }
         }, 12000)
     }
@@ -191,13 +201,13 @@ class MainActivity : ComponentActivity() {
     private fun connectBle() {
         val device = selectedDevice
         if (device == null) {
-            setInfo("Select MiniSkidster from the discovered-device list first.")
+            setInfo("Select a device from the discovered BLE list first.")
             return
         }
         bluetoothGatt?.close()
         gattReady = false
         bleStatus = "Connecting..."
-        setInfo("Connecting to ${device.name ?: "MiniSkidster"}...")
+        setInfo("Connecting to ${deviceLabel(device).replace("\n", " ")}...")
         bluetoothGatt = device.connectGatt(this, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
     }
 
@@ -523,8 +533,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun deviceLabel(device: BluetoothDevice): String =
-        try { "${device.name ?: "MiniSkidster"}  •  ${device.address}" } catch (_: SecurityException) { "MiniSkidster" }
+    @Suppress("MissingPermission")
+    private fun deviceLabel(device: BluetoothDevice): String {
+        val name = try {
+            device.name ?: "Unnamed BLE device"
+        } catch (_: SecurityException) {
+            "BLE device"
+        }
+        val target = if (name == "MiniSkidster") "★ " else ""
+        return "$target$name\n${device.address}"
+    }
 
     private fun setInfo(message: String) {
         runOnUiThread { infoText = message }
@@ -592,7 +610,6 @@ private fun MiniSkidsterScreen(
     onUploadLog: () -> Unit,
     onClearLog: () -> Unit
 ) {
-    var deviceMenu by remember { mutableStateOf(false) }
     var wifiMenu by remember { mutableStateOf(false) }
 
     Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
@@ -612,18 +629,45 @@ private fun MiniSkidsterScreen(
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("1. BLUETOOTH", style = MaterialTheme.typography.titleMedium)
                         Text("Status: $bleStatus", style = MaterialTheme.typography.bodySmall)
-                        Box {
-                            OutlinedButton(onClick = { deviceMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                                Text(devices.getOrNull(selectedDeviceIndex) ?: if (devices.isEmpty()) "No MiniSkidster found" else "Select device")
-                            }
-                            DropdownMenu(expanded = deviceMenu, onDismissRequest = { deviceMenu = false }) {
-                                devices.forEachIndexed { index, label ->
-                                    DropdownMenuItem(text = { Text(label) }, onClick = { onSelectDevice(index); deviceMenu = false })
+                        Text(
+                            if (devices.isEmpty()) "Nearby BLE devices (none found yet)"
+                            else "Nearby BLE devices (${devices.size})",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 150.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            devices.forEachIndexed { index, label ->
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onSelectDevice(index) },
+                                    color = if (index == selectedDeviceIndex)
+                                        MaterialTheme.colorScheme.secondaryContainer
+                                    else MaterialTheme.colorScheme.surfaceVariant,
+                                    shape = MaterialTheme.shapes.small
+                                ) {
+                                    Text(
+                                        label,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (index == selectedDeviceIndex)
+                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                        else MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                             }
                         }
                         Button(onClick = onScanBle, modifier = Modifier.fillMaxWidth()) { Text("BLE SCAN") }
-                        Button(onClick = onConnectBle, modifier = Modifier.fillMaxWidth(), enabled = devices.isNotEmpty()) { Text("BLE CONNECT") }
+                        Button(
+                            onClick = onConnectBle,
+                            modifier = Modifier.fillMaxWidth(),
+                            enabled = devices.isNotEmpty() && selectedDeviceIndex >= 0
+                        ) { Text("BLE CONNECT") }
                     }
                 }
                 Card(modifier = Modifier.weight(1f)) {
