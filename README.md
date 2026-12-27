@@ -88,4 +88,24 @@ Do not infer functionality from screen names. Do not introduce unrequested featu
 - MIT AIA upload is pending from the project owner.
 - Initial native Android implementation is committed under `AndroidApp/`.
 - Implemented in the first alpha pass: BLE discovery/connection, BLE Wi-Fi provisioning, HTTP PING/STATUS, press-and-hold drive/arm/bucket controls, periodic command refresh, and basic diagnostics/log upload.
-- Owner build and hardware validation are pending. See `Documentation/Android-Alpha-01-functional-implementation.md` for the scope, limitations and test sequence.
+
+## Owner test milestone — BLE and Wi-Fi communication
+
+**Status: passed on the owner's Samsung Galaxy Tab A7 Lite (Android 14) with the ESP32 Dev Module running the frozen dev.19 firmware.**
+
+The owner has confirmed the following tests on the physical device:
+
+| Test | Result |
+|---|---|
+| BLE scan discovers nearby devices | Passed |
+| BLE connection to Mini-Skidster | Passed |
+| Wi-Fi scan command and network list reception | Passed |
+| Android app displays discovered Wi-Fi networks | Passed |
+| Wi-Fi network selection and credential provisioning | Passed |
+| ESP32 connects to Wi-Fi and reports its IP address | Passed |
+| HTTP PING returns PONG | Passed |
+| HTTP STATUS is requested and app displays Wi-Fi Connected, Vehicle Connected, Communication Active | Passed |
+
+This milestone verifies BLE provisioning and the transition to HTTP communication over Wi-Fi. **Vehicle movement and servo controls have not yet been validated in this test milestone.** They remain the next hardware test stage.
+
+No firmware changes were made for these tests.
