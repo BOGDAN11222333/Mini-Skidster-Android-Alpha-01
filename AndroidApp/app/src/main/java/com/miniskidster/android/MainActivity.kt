@@ -26,6 +26,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -611,128 +615,148 @@ private fun MiniSkidsterScreen(
     onClearLog: () -> Unit
 ) {
     var wifiMenu by remember { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
 
-    Scaffold(modifier = Modifier.fillMaxSize()) { padding ->
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = scheme.background
+    ) { padding ->
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(10.dp).verticalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 10.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                Column {
-                    Text("MINI-SKIDSTER", style = MaterialTheme.typography.headlineSmall)
-                    Text("Android Alpha 01 • ESP32 DevKit dev.19", style = MaterialTheme.typography.bodySmall)
-                }
-                Text(infoText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.widthIn(max = 360.dp))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Card(modifier = Modifier.weight(1f)) {
-                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("1. BLUETOOTH", style = MaterialTheme.typography.titleMedium)
-                        Text("Status: $bleStatus", style = MaterialTheme.typography.bodySmall)
-                        Text(
-                            if (devices.isEmpty()) "Nearby BLE devices (none found yet)"
-                            else "Nearby BLE devices (${devices.size})",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 150.dp)
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            devices.forEachIndexed { index, label ->
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable { onSelectDevice(index) },
-                                    color = if (index == selectedDeviceIndex)
-                                        MaterialTheme.colorScheme.secondaryContainer
-                                    else MaterialTheme.colorScheme.surfaceVariant,
-                                    shape = MaterialTheme.shapes.small
-                                ) {
-                                    Text(
-                                        label,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (index == selectedDeviceIndex)
-                                            MaterialTheme.colorScheme.onSecondaryContainer
-                                        else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
+            // Communication dashboard: three existing panels remain at the top.
+            Row(
+                modifier = Modifier.fillMaxWidth().weight(0.9f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                DashboardPanel("BLUETOOTH", Modifier.weight(1.05f)) {
+                    Text("Status: $bleStatus", style = MaterialTheme.typography.bodySmall, color = scheme.secondary)
+                    Text(if (devices.isEmpty()) "Nearby BLE devices: none found" else "Nearby BLE devices: ${devices.size}", style = MaterialTheme.typography.bodySmall)
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+                        devices.forEachIndexed { index, label ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().clickable { onSelectDevice(index) },
+                                color = if (index == selectedDeviceIndex) scheme.secondaryContainer else scheme.surfaceVariant,
+                                shape = MaterialTheme.shapes.small
+                            ) {
+                                Text(label, modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp), style = MaterialTheme.typography.labelSmall)
                             }
                         }
-                        Button(onClick = onScanBle, modifier = Modifier.fillMaxWidth()) { Text("BLE SCAN") }
-                        Button(
-                            onClick = onConnectBle,
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = devices.isNotEmpty() && selectedDeviceIndex >= 0
-                        ) { Text("BLE CONNECT") }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        IndustrialActionButton("BLE SCAN", onScanBle, Modifier.weight(1f))
+                        IndustrialActionButton("CONNECT", onConnectBle, Modifier.weight(1f), enabled = devices.isNotEmpty() && selectedDeviceIndex >= 0)
                     }
                 }
-                Card(modifier = Modifier.weight(1f)) {
-                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text("GENERAL INFORMATION", style = MaterialTheme.typography.titleMedium)
-                        Text("Wi-Fi: $wifiStatus")
-                        OutlinedTextField(value = espIp, onValueChange = onIpChange, label = { Text("ESP32 IP address") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        Text("Vehicle: $vehicleStatus")
-                        Text("Communication: $communicationStatus")
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(onClick = onPing, enabled = !httpBusy) { Text("PING") }
-                            OutlinedButton(onClick = onStatus, enabled = !httpBusy) { Text("STATUS") }
-                        }
+
+                DashboardPanel("GENERAL INFORMATION", Modifier.weight(1.15f)) {
+                    StatusLine("Wi-Fi", wifiStatus)
+                    StatusLine("Vehicle", vehicleStatus)
+                    StatusLine("Communication", communicationStatus)
+                    OutlinedTextField(
+                        value = espIp, onValueChange = onIpChange,
+                        label = { Text("ESP32 IP address") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = MaterialTheme.typography.bodySmall
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        IndustrialActionButton("PING", onPing, Modifier.weight(1f), enabled = !httpBusy)
+                        IndustrialActionButton("STATUS", onStatus, Modifier.weight(1f), enabled = !httpBusy)
                     }
                 }
-                Card(modifier = Modifier.weight(1f)) {
-                    Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("2. WI-FI PROVISIONING", style = MaterialTheme.typography.titleMedium)
-                        Text("Status: $wifiStatus", style = MaterialTheme.typography.bodySmall)
-                        OutlinedButton(onClick = { wifiMenu = true }, modifier = Modifier.fillMaxWidth(), enabled = wifiNetworks.isNotEmpty()) {
-                            Text(if (selectedSsid.isBlank()) "Select Wi-Fi network" else selectedSsid)
+
+                DashboardPanel("WI-FI PROVISIONING", Modifier.weight(1.05f)) {
+                    Text("Status: $wifiStatus", style = MaterialTheme.typography.bodySmall, color = scheme.secondary)
+                    OutlinedButton(
+                        onClick = { wifiMenu = true },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = wifiNetworks.isNotEmpty(),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) { Text(if (selectedSsid.isBlank()) "Select Wi-Fi network" else selectedSsid, maxLines = 1) }
+                    DropdownMenu(expanded = wifiMenu, onDismissRequest = { wifiMenu = false }) {
+                        wifiNetworks.forEach { (ssid, rssi) ->
+                            DropdownMenuItem(
+                                text = { Text("$ssid ($rssi dBm)") },
+                                onClick = { onSelectSsid(ssid); wifiMenu = false }
+                            )
                         }
-                        DropdownMenu(expanded = wifiMenu, onDismissRequest = { wifiMenu = false }) {
-                            wifiNetworks.forEach { (ssid, rssi) ->
-                                DropdownMenuItem(text = { Text("$ssid ($rssi dBm)") }, onClick = { onSelectSsid(ssid); wifiMenu = false })
-                            }
-                        }
-                        OutlinedTextField(value = password, onValueChange = onPasswordChange, label = { Text("Wi-Fi password") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                        Button(onClick = onScanWifi, modifier = Modifier.fillMaxWidth(), enabled = bleStatus == "Connected") { Text("WI-FI SCAN") }
-                        Button(onClick = onConnectWifi, modifier = Modifier.fillMaxWidth(), enabled = selectedSsid.isNotBlank()) { Text("WI-FI CONNECT") }
                     }
-                }
-            }
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("3. VEHICLE CONTROLS — PRESS AND HOLD", style = MaterialTheme.typography.titleMedium)
-                    Text("Drive controls send the existing dev.19 command values. Release sends STOP.", style = MaterialTheme.typography.bodySmall)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        HoldControl("FORWARD", { onDrive(70, 70) }, onReleaseDrive, Modifier.weight(1f))
-                        HoldControl("REVERSE", { onDrive(-80, -80) }, onReleaseDrive, Modifier.weight(1f))
-                        HoldControl("LEFT", { onDrive(80, 0) }, onReleaseDrive, Modifier.weight(1f))
-                        HoldControl("RIGHT", { onDrive(0, 80) }, onReleaseDrive, Modifier.weight(1f))
-                    }
-                    HorizontalDivider()
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        Text("ARM", modifier = Modifier.align(Alignment.CenterVertically))
-                        HoldControl("UP", { onArm("UP") }, onReleaseArm, Modifier.weight(1f))
-                        HoldControl("DOWN", { onArm("DOWN") }, onReleaseArm, Modifier.weight(1f))
-                        Spacer(Modifier.width(20.dp))
-                        Text("BUCKET", modifier = Modifier.align(Alignment.CenterVertically))
-                        HoldControl("UP", { onBucket("UP") }, onReleaseBucket, Modifier.weight(1f))
-                        HoldControl("DOWN", { onBucket("DOWN") }, onReleaseBucket, Modifier.weight(1f))
+                    OutlinedTextField(
+                        value = password, onValueChange = onPasswordChange,
+                        label = { Text("Wi-Fi password") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = MaterialTheme.typography.bodySmall
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        IndustrialActionButton("SCAN", onScanWifi, Modifier.weight(1f), enabled = bleStatus == "Connected")
+                        IndustrialActionButton("CONNECT", onConnectWifi, Modifier.weight(1f), enabled = selectedSsid.isNotBlank())
                     }
                 }
             }
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Text("4. DIAGNOSTICS", style = MaterialTheme.typography.titleMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            OutlinedButton(onClick = onUploadLog) { Text("UPLOAD LOG") }
-                            OutlinedButton(onClick = onClearLog) { Text("CLEAR") }
+
+            // Main control deck: existing commands are placed on top of circular visual guides.
+            Row(
+                modifier = Modifier.fillMaxWidth().weight(1.65f),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("DRIVE", style = MaterialTheme.typography.titleMedium, color = scheme.primary)
+                    CircularControlDeck {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                            HoldControl("↑\nFORWARD", { onDrive(70, 70) }, onReleaseDrive, Modifier.width(104.dp).height(76.dp))
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            HoldControl("←\nLEFT", { onDrive(80, 0) }, onReleaseDrive, Modifier.width(104.dp).height(76.dp))
+                            HoldControl("RIGHT\n→", { onDrive(0, 80) }, onReleaseDrive, Modifier.width(104.dp).height(76.dp))
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                            HoldControl("↓\nREVERSE", { onDrive(-80, -80) }, onReleaseDrive, Modifier.width(104.dp).height(76.dp))
                         }
                     }
-                    Text(logText.ifBlank { "No diagnostic messages yet." }, style = MaterialTheme.typography.bodySmall)
+                }
+
+                Column(Modifier.weight(0.72f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("MINI-SKIDSTER", style = MaterialTheme.typography.titleLarge, color = scheme.onSurface)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        color = scheme.surface,
+                        shape = MaterialTheme.shapes.large,
+                        border = BorderStroke(2.dp, scheme.primary)
+                    ) {
+                        Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                            Text("0", style = MaterialTheme.typography.displayLarge, color = scheme.onSurface)
+                            Text(infoText, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, maxLines = 3)
+                            Spacer(Modifier.height(8.dp))
+                            IndustrialActionButton("OPERATE", onClick = onStatus, modifier = Modifier.fillMaxWidth(), enabled = !httpBusy)
+                        }
+                    }
+                }
+
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("ARM & BUCKET", style = MaterialTheme.typography.titleMedium, color = scheme.primary)
+                    CircularControlDeck {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                            HoldControl("↑\nARM UP", { onArm("UP") }, onReleaseArm, Modifier.width(104.dp).height(76.dp))
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            HoldControl("↑\nBUCKET", { onBucket("UP") }, onReleaseBucket, Modifier.width(104.dp).height(76.dp))
+                            HoldControl("↓\nBUCKET", { onBucket("DOWN") }, onReleaseBucket, Modifier.width(104.dp).height(76.dp))
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                            HoldControl("↓\nARM DOWN", { onArm("DOWN") }, onReleaseArm, Modifier.width(104.dp).height(76.dp))
+                        }
+                    }
+                }
+            }
+
+            // Diagnostics stays available, but is visually secondary to operating controls.
+            DashboardPanel("DIAGNOSTICS", Modifier.fillMaxWidth().weight(0.48f)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(logText.ifBlank { "No diagnostic messages yet." }, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, maxLines = 3)
+                    IndustrialActionButton("UPLOAD LOG", onUploadLog)
+                    IndustrialActionButton("CLEAR", onClearLog)
                 }
             }
         }
@@ -740,20 +764,105 @@ private fun MiniSkidsterScreen(
 }
 
 @Composable
-private fun HoldControl(label: String, onHold: () -> Unit, onRelease: () -> Unit, modifier: Modifier = Modifier) {
+private fun DashboardPanel(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
     Surface(
-        modifier = modifier.height(48.dp).pointerInput(label) {
+        modifier = modifier.fillMaxHeight(),
+        color = scheme.surface,
+        shape = MaterialTheme.shapes.large,
+        border = BorderStroke(1.dp, scheme.outline)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(9.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
+            content = {
+                Text(title, style = MaterialTheme.typography.titleSmall, color = scheme.onSurface)
+                content()
+            }
+        )
+    }
+}
+
+@Composable
+private fun StatusLine(label: String, value: String) {
+    val scheme = MaterialTheme.colorScheme
+    val isGood = value.contains("connected", ignoreCase = true) ||
+        value.equals("active", ignoreCase = true) ||
+        value.equals("ready", ignoreCase = true)
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("$label: ", style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+        Text(value, style = MaterialTheme.typography.bodySmall, color = if (isGood) scheme.secondary else scheme.tertiary)
+    }
+}
+
+@Composable
+private fun CircularControlDeck(content: @Composable ColumnScope.() -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = Modifier.fillMaxHeight().aspectRatio(1f),
+        color = scheme.surfaceVariant,
+        shape = androidx.compose.foundation.shape.CircleShape,
+        border = BorderStroke(3.dp, scheme.outline)
+    ) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(12.dp),
+            verticalArrangement = Arrangement.SpaceEvenly,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            content = content
+        )
+    }
+}
+
+@Composable
+private fun IndustrialActionButton(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    val scheme = MaterialTheme.colorScheme
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 34.dp),
+        enabled = enabled,
+        border = BorderStroke(1.dp, if (enabled) scheme.primary else scheme.outline),
+        colors = ButtonDefaults.outlinedButtonColors(
+            contentColor = scheme.onSurface,
+            disabledContentColor = scheme.onSurfaceVariant
+        ),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+    }
+}
+
+@Composable
+private fun HoldControl(label: String, onHold: () -> Unit, onRelease: () -> Unit, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.pointerInput(label) {
             detectTapGestures(onPress = {
                 onHold()
                 tryAwaitRelease()
                 onRelease()
             })
         },
-        color = MaterialTheme.colorScheme.primaryContainer,
-        shape = MaterialTheme.shapes.medium
+        color = scheme.surface,
+        shape = MaterialTheme.shapes.medium,
+        border = BorderStroke(2.dp, scheme.primary),
+        shadowElevation = 5.dp
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Text(label, color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.labelLarge)
+            Text(
+                label,
+                color = scheme.onSurface,
+                style = MaterialTheme.typography.labelLarge,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
         }
     }
 }
